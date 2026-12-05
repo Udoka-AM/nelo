@@ -62,3 +62,24 @@ export const relayUrl = relay.url;
 /** Set when a relay address was given but is not usable. */
 export const relayProblem = relay.problem;
 export const relayToken = process.env.EXPO_PUBLIC_NELO_RELAY_TOKEN?.trim() || null;
+
+/**
+ * Nelo's settlement service: for paying a shop with any token it holds the
+ * CoinGecko and Jupiter keys and builds the swap, so the phone carries neither.
+ * See services/settle. Its token is not a secret from anyone holding the APK.
+ */
+const settle = serviceAddress(process.env.EXPO_PUBLIC_NELO_SETTLE_URL, "EXPO_PUBLIC_NELO_SETTLE_URL");
+export const settleUrl = settle.url;
+export const settleProblem = settle.problem;
+export const settleToken = process.env.EXPO_PUBLIC_NELO_SETTLE_TOKEN?.trim() || null;
+
+/**
+ * Paying a shop with any token is on mainnet: Jupiter's routes only exist
+ * there, and the till asks for mainnet USDC when it takes them. The vault and
+ * its offline vouchers stay on devnet. This endpoint reads the customer's
+ * mainnet balances and watches the payment land.
+ */
+export const USDC_MAINNET = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+export const mainnetRpc = failover(
+  endpointsFrom(process.env.EXPO_PUBLIC_MAINNET_RPC_URL, undefined, "https://api.mainnet-beta.solana.com"),
+);

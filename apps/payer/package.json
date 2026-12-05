@@ -4,7 +4,9 @@
   "main": "index.ts",
   "dependencies": {
     "@nelo/accept": "workspace:*",
+    "@nelo/anytoken": "workspace:*",
     "@nelo/attest": "workspace:*",
+    "@nelo/cashout": "workspace:*",
     "@nelo/enrol": "workspace:*",
     "@nelo/issue": "workspace:*",
     "@nelo/pay": "workspace:*",

@@ -141,9 +141,15 @@ importers:
       '@nelo/accept':
         specifier: workspace:*
         version: link:../../packages/accept
+      '@nelo/anytoken':
+        specifier: workspace:*
+        version: link:../../packages/anytoken
       '@nelo/attest':
         specifier: workspace:*
         version: link:../../packages/attest
+      '@nelo/cashout':
+        specifier: workspace:*
+        version: link:../../packages/cashout
       '@nelo/enrol':
         specifier: workspace:*
         version: link:../../packages/enrol
@@ -235,6 +241,18 @@ importers:
       '@nelo/voucher':
         specifier: workspace:*
         version: link:../voucher
+
+  packages/anytoken:
+    dependencies:
+      '@nelo/redeem':
+        specifier: workspace:*
+        version: link:../redeem
+      '@nelo/voucher':
+        specifier: workspace:*
+        version: link:../voucher
+      '@solana/kit':
+        specifier: ^7.1.1
+        version: 7.1.1(typescript@6.0.3)
 
   packages/attest:
     dependencies:
@@ -403,9 +421,15 @@ importers:
 
   services/settle:
     dependencies:
+      '@nelo/anytoken':
+        specifier: workspace:*
+        version: link:../../packages/anytoken
       '@nelo/onboard':
         specifier: workspace:*
         version: link:../../packages/onboard
+      '@nelo/redeem':
+        specifier: workspace:*
+        version: link:../../packages/redeem
       fastify:
         specifier: ^5.0.0
         version: 5.12.3
@@ -3199,6 +3223,7 @@ packages:
   http-call@5.3.0:
     resolution: {integrity: sha512-ahwimsC23ICE4kPl9xTBjKB4inbRaeLyZeRunC/1Jy/Z6X8tv22MEAjK+KBOMSVLaqXPTTmd8638waVIKLGx2w==}
     engines: {node: '>=8.0.0'}
+    deprecated: Renamed to @heroku/http-call — please install @heroku/http-call instead.
 
   http-errors@2.0.1:
     resolution: {integrity: sha512-4FbRdAX+bSdmo4AUFuS0WNiPz8NgFt+r8ThgNWmlrjQjt1Q7ZR9+zTlce2859x4KSXrwIsaeTqDoKQmtP8pLmQ==}

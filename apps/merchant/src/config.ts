@@ -128,3 +128,19 @@ export const cashoutRpc = failover(
     cashoutChain === "solana:devnet" ? "https://api.devnet.solana.com" : "https://api.mainnet-beta.solana.com",
   ),
 );
+
+/**
+ * Where the till's QR sales are paid, and where its balance is read.
+ *
+ * Devnet USDC by default, beside the offline vouchers. With
+ * `EXPO_PUBLIC_SALES_NETWORK=mainnet` the code asks for mainnet USDC and the
+ * till watches mainnet through the cash-out RPC: real money, which is what
+ * lets a customer pay with any token (Jupiter only routes on mainnet) and is
+ * what paj.cash cashes out. Offline vouchers stay on devnet either way, so in
+ * mainnet mode the balance on screen is the mainnet one and does not include
+ * them.
+ */
+export const salesNetwork: "mainnet" | "devnet" =
+  process.env.EXPO_PUBLIC_SALES_NETWORK?.trim() === "mainnet" && cashoutChain === "solana:mainnet" ? "mainnet" : "devnet";
+export const saleMint = salesNetwork === "mainnet" ? USDC_MAINNET : USDC_DEVNET;
+export const saleRpc = salesNetwork === "mainnet" ? cashoutRpc : rpc;

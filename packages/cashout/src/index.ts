@@ -116,7 +116,57 @@ export const settleService = (s: Service) => ({
   get: (id: string) => call<CashoutRecord>(s, "GET", `/v1/cashouts/${encodeURIComponent(id)}`),
   funded: (id: string, signature: string) =>
     call<CashoutRecord>(s, "POST", `/v1/cashouts/${encodeURIComponent(id)}/funded`, { signature }),
+  /** USDC in `currency` at market, from CoinGecko. Show `attribution` beside it. */
+  marketRate: (currency = "NGN") => call<MarketRate>(s, "GET", `/v1/market/rate?currency=${encodeURIComponent(currency)}`),
+  /** Which of the customer's tokens can pay, judged on CoinGecko's on-chain liquidity. */
+  anytokenOffers: (mints: string[]) => call<{ offers: TokenOffer[]; attribution: string }>(s, "POST", "/v1/anytoken/offers", { mints }),
+  /** An unsigned payment in `inputMint` that delivers exactly `amount` USDC to the merchant. */
+  anytokenPrepare: (input: AnyTokenInput) =>
+    call<AnyTokenPayment>(s, "POST", "/v1/anytoken/prepare", { ...input, amount: input.amount.toString() }),
 });
+
+export interface MarketRate {
+  source: "coingecko";
+  currency: string;
+  /** Local currency per USDC, as decimal text. */
+  rate: string;
+  /** Unix seconds. */
+  updatedAt: number;
+  attribution: string;
+}
+
+export interface TokenOffer {
+  mint: string;
+  usable: boolean;
+  reason?: string;
+  /** USD per whole token. */
+  usd?: string;
+  reserveUsd?: number | null;
+}
+
+export interface AnyTokenInput {
+  customer: string;
+  merchant: string;
+  usdcMint: string;
+  /** USDC base units the till asked for. */
+  amount: bigint;
+  inputMint: string;
+  inputDecimals: number;
+  reference: string;
+}
+
+export interface AnyTokenPayment {
+  /** The unsigned v0 transaction, base64. Check it with `inspectPayment` before the wallet sees it. */
+  transaction: string;
+  inAmount: string;
+  maxIn: string;
+  outAmount: string;
+  overpayBps: number;
+  priceImpact: number;
+  usd: string;
+  lastValidBlockHeight: string;
+  attribution: string;
+}
 
 type Prepared =
   | { status: "prepared"; wire: string }

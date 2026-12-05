@@ -12,7 +12,7 @@
  *   ~/.config/nelo/relay.env    the relayer's settings; its token is generated
  *   ~/.config/nelo/settle.env   the settlement service's; token and webhook secret generated
  *   apps/merchant/.env          from .env.example if missing, with both tokens copied in
- *   apps/payer/.env             from .env.example if missing, with the relayer's token
+ *   apps/payer/.env             from .env.example if missing, with both tokens copied in
  *
  * `pnpm start` in services/relay and services/settle loads its file itself.
  *
@@ -144,6 +144,15 @@ SETTLE_PUBLIC_URL=
 SETTLE_WEBHOOK_SECRET=
 SETTLE_TOKEN=
 
+# The till's naira market rate, and paying with any token. Server-side only:
+# the apps reach these through this service. A CoinGecko key alone gives the
+# rate; paying with any token also needs Jupiter's key and a mainnet RPC.
+COINGECKO_API_KEY=
+# "pro" for a paid key (Analyst and up), "demo" for the free one.
+COINGECKO_PLAN=pro
+JUPITER_API_KEY=
+MARKET_RPC_URL=
+
 # Optional:
 # Nelo's fee per cash-out, in USDC, added on top by paj.cash:
 # NELO_FEE_USDC=
@@ -184,6 +193,18 @@ if (!settle.lines.some((l) => l.startsWith("PAJ_WEBHOOK_SECRET="))) {
   settle.lines.splice(i + 1, 0, "PAJ_WEBHOOK_SECRET=");
   settle.changed.push("PAJ_WEBHOOK_SECRET");
 }
+// Settings files from before 5 Dec have no market keys: add them, empty.
+if (!settle.lines.some((l) => l.startsWith("COINGECKO_API_KEY="))) {
+  settle.lines.push(
+    "",
+    "# The till's naira market rate (CoinGecko), and paying with any token (Jupiter, on a mainnet RPC).",
+    "COINGECKO_API_KEY=",
+    "COINGECKO_PLAN=pro",
+    "JUPITER_API_KEY=",
+    "MARKET_RPC_URL=",
+  );
+  settle.changed.push("COINGECKO_API_KEY, JUPITER_API_KEY, MARKET_RPC_URL (empty)");
+}
 settle.set("SETTLE_WEBHOOK_SECRET", secret(16));
 settle.set("SETTLE_TOKEN", secret(24));
 if (settleUrl) settle.set("SETTLE_PUBLIC_URL", settleUrl, true);
@@ -213,17 +234,24 @@ for (const [f, key] of [
 merchant.set("EXPO_PUBLIC_NELO_RELAY_TOKEN", relay.get("RELAY_TOKEN"), true);
 merchant.set("EXPO_PUBLIC_NELO_SETTLE_TOKEN", settle.get("SETTLE_TOKEN"), true);
 payer.set("EXPO_PUBLIC_NELO_RELAY_TOKEN", relay.get("RELAY_TOKEN"), true);
+payer.set("EXPO_PUBLIC_NELO_SETTLE_TOKEN", settle.get("SETTLE_TOKEN"), true);
 if (relayUrl) {
   merchant.set("EXPO_PUBLIC_NELO_RELAY_URL", relayUrl, true);
   payer.set("EXPO_PUBLIC_NELO_RELAY_URL", relayUrl, true);
 }
-if (settleUrl) merchant.set("EXPO_PUBLIC_NELO_SETTLE_URL", settleUrl, true);
+if (settleUrl) {
+  merchant.set("EXPO_PUBLIC_NELO_SETTLE_URL", settleUrl, true);
+  payer.set("EXPO_PUBLIC_NELO_SETTLE_URL", settleUrl, true);
+}
 
 // Cash-outs read the merchant's mainnet USDC: the relayer's mainnet RPC serves the till too.
 const cashoutRpc = relay.get("RELAY_CASHOUT_RPC_URL") || merchant.get("EXPO_PUBLIC_CASHOUT_RPC_URL");
 if (cashoutRpc) {
   relay.set("RELAY_CASHOUT_RPC_URL", cashoutRpc);
   merchant.set("EXPO_PUBLIC_CASHOUT_RPC_URL", cashoutRpc);
+  // Swaps and the customer's balances are mainnet too: the same endpoint serves them.
+  settle.set("MARKET_RPC_URL", cashoutRpc);
+  payer.set("EXPO_PUBLIC_MAINNET_RPC_URL", cashoutRpc);
 }
 
 // One RPC for everything is fine for a demo: fill blanks from whichever has one.
@@ -255,6 +283,8 @@ need(settle, "PAJ_API_KEY", "Nelo's paj.cash business key (production; there is 
 need(settle, "PAJ_WEBHOOK_SECRET", "optional: once SETTLE_PUBLIC_URL is set, `cd services/settle && pnpm paj:webhook` fetches it");
 need(relay, "RELAY_CASHOUT_RPC_URL", "a mainnet RPC for cash-outs, e.g. your Helius mainnet URL");
 need(settle, "SETTLE_PUBLIC_URL", "the settle tunnel: pnpm setup:env --settle-url https://…");
+need(settle, "COINGECKO_API_KEY", "optional: CoinGecko key, for the till's naira market rate and pay-with-any-token");
+need(settle, "JUPITER_API_KEY", "optional: Jupiter key (portal.jup.ag), for pay-with-any-token");
 need(merchant, "EXPO_PUBLIC_NELO_RELAY_URL", "the relay tunnel: pnpm setup:env --relay-url https://…");
 need(merchant, "EXPO_PUBLIC_NELO_SETTLE_URL", "the settle tunnel: pnpm setup:env --settle-url https://…");
 need(payer, "EXPO_PUBLIC_NELO_RELAY_URL", "the relay tunnel: pnpm setup:env --relay-url https://…");

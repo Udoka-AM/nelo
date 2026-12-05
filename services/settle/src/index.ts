@@ -18,6 +18,7 @@ export * from "./paj/decimal.ts";
 export * from "./paj/partner.ts";
 export * from "./paj/webhook.ts";
 export * from "./server.ts";
+export * from "./market.ts";
 
 import { CHART } from "./accounts.ts";
 import { Ledger } from "./ledger.ts";

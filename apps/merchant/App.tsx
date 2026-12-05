@@ -58,7 +58,7 @@ import { currentRate, type Quoted } from "./src/rate";
 import { connect, signTransactions } from "./src/wallet";
 import { remember, restore, type MerchantAccount } from "./src/account";
 import { PrivyProvider } from "@privy-io/expo";
-import { canOnboardWithPhone, cashoutChain, privy, rpc } from "./src/config";
+import { canOnboardWithPhone, cashoutChain, privy, saleMint, saleRpc, salesNetwork } from "./src/config";
 import Onboarding from "./src/Onboarding";
 import ScanPayment from "./src/Scan";
 import CloseOfDay from "./src/CloseOfDay";
@@ -79,14 +79,11 @@ import {
   localToTokenBaseUnits,
 } from "@nelo/pay";
 
-// The rate is a fixed quote, NOT a live feed — Pyth replaces this, and until it
-// does every figure on screen is illustrative. The merchant wallet is real: it
-// comes from Mobile Wallet Adapter, and Nelo never holds the key.
+// The rate comes from src/rate.ts: paj.cash's payout rate, then CoinGecko's
+// market rate, then a fixed one that the screen labels as fixed. The merchant
+// wallet is real: it comes from Mobile Wallet Adapter, and Nelo never holds the key.
 const USDC_DEVNET = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
 const CURRENCY = { code: "NGN", symbol: "₦", minorDigits: 2 };
-// Configurable; see src/config.ts for why the public endpoint is not enough
-// once detection polls for real.
-const RPC_URL = rpc;
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "00", "0", "⌫"];
 /** Minor units per naira. */
@@ -166,7 +163,7 @@ function Till() {
     if (!merchant || !quoted) return;
     try {
       setBalance(
-        await currentBalance(RPC_URL, merchant.address, USDC_DEVNET, quoted.rate, quoted.live),
+        await currentBalance(saleRpc, merchant.address, saleMint, quoted.rate, quoted.live),
       );
       setBalanceFailed(false);
       setNetworkReason(null);
@@ -258,7 +255,7 @@ function Till() {
     return encodeTransferRequest({
       recipient: merchant.address,
       amount: tokenAmount,
-      splToken: USDC_DEVNET,
+      splToken: saleMint,
       // The marker the terminal watches the chain for.
       reference: [reference],
       label: "Nelo",
@@ -277,11 +274,11 @@ function Till() {
     // for either.
     if (__DEV__) console.log(`[till] watching reference ${reference}\n[till] request ${url}`);
     awaitPayment(
-      RPC_URL,
+      saleRpc,
       reference,
       {
         recipient: merchant.address,
-        splToken: USDC_DEVNET,
+        splToken: saleMint,
         amountBaseUnits: localToTokenBaseUnits(minor, quoted!.rate),
       },
       {
@@ -313,7 +310,7 @@ function Till() {
           localMinor: minor,
           currency: CURRENCY.code,
           amountBaseUnits: result.amountBaseUnits,
-          mint: USDC_DEVNET,
+          mint: saleMint,
           at: Date.now(),
           overpaid: result.overpaid,
         });
@@ -546,7 +543,9 @@ function Till() {
         <View style={styles.qrFrame} accessible accessibilityLabel={`Payment code for ${money(minor)}`}>
           <QRCode value={url} size={232} backgroundColor={color.qrBackground} color={color.qrForeground} />
         </View>
-        <Small center>{dollarsFor(minor)} · any Solana wallet can pay</Small>
+        <Small center>
+          {dollarsFor(minor)} · {salesNetwork === "mainnet" ? "any Solana wallet, or any token with nelo pay" : "any Solana wallet can pay"}
+        </Small>
         <View style={styles.status} accessibilityLiveRegion="polite">
           {outcome === null ? (
             pollTrouble ? (
@@ -660,6 +659,8 @@ function Till() {
           <Small>{dollarsFor(minor)}</Small>
         ) : quoted && !quoted.live ? (
           <Small tone="caution">{quoted.note ?? "Rate is fixed, not live"}</Small>
+        ) : quoted?.note && !compact ? (
+          <Small>{quoted.note}</Small>
         ) : compact ? null : (
           <Muted>Type the price</Muted>
         )}

@@ -50,7 +50,7 @@ const httpsStable = (v: string) =>
 
 const apps = [
   { name: "merchant", needs: ["EXPO_PUBLIC_NELO_RELAY_URL", "EXPO_PUBLIC_NELO_RELAY_TOKEN"], https: ["EXPO_PUBLIC_NELO_RELAY_URL", "EXPO_PUBLIC_NELO_SETTLE_URL"] },
-  { name: "payer", needs: ["EXPO_PUBLIC_NELO_RELAY_URL", "EXPO_PUBLIC_NELO_RELAY_TOKEN"], https: ["EXPO_PUBLIC_NELO_RELAY_URL"] },
+  { name: "payer", needs: ["EXPO_PUBLIC_NELO_RELAY_URL", "EXPO_PUBLIC_NELO_RELAY_TOKEN"], https: ["EXPO_PUBLIC_NELO_RELAY_URL", "EXPO_PUBLIC_NELO_SETTLE_URL"] },
 ];
 
 const problems: string[] = [];

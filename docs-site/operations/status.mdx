@@ -55,13 +55,16 @@ Three states are kept apart, because conflating them is how a payments company e
 | `packages/redeem` | ✅ Matches the program's own builders byte for byte, for redemption, conflict reports and slashing, and the SPL crates for the cash-out transfer (45 tests); ⚠️ never broadcast to a cluster |
 | `services/settle` — ledger | ✅ Proven (39 tests) |
 | `services/settle` — paj.cash cash-out | ✅ Live on mainnet: a real payout into a Nigerian bank. Client, partner, cash-out records, signed webhooks and HTTP also tested against a fake of the documented API |
-| `packages/cashout` | ✅ The phone's side of a cash-out, resumable at every step (6 tests) |
+| `packages/cashout` | ✅ The phone's side of a cash-out, resumable at every step, and the app-side client for the market routes (8 tests) |
+| `packages/anytoken` | ✅ Pay with any token: CoinGecko's naira rate and on-chain liquidity, Jupiter's ExactOut quote, the overprice guard, the v0 payment and the phone's own check of it (38 tests, against fakes of both APIs); ⚠️ never called against the live CoinGecko or Jupiter APIs, never broadcast |
+| `services/settle` — market routes | ✅ `/v1/market/rate`, `/v1/anytoken/offers`, `/v1/anytoken/prepare` over HTTP with the real clients and fake APIs (10 tests); ⚠️ needs `COINGECKO_API_KEY`, `JUPITER_API_KEY` and `MARKET_RPC_URL`, none yet set on the host |
+| `apps/payer` — pay with any token | ⚠️ Written: scan a till's mainnet code, pick a token, check the transaction, sign with Mobile Wallet Adapter on mainnet. Typechecks and bundles; never run on a handset |
 | `packages/attest` | ✅ Generated and used a StrongBox key on a real handset |
 | `apps/merchant` | ✅ Signed release build; takes online payments, records offline sales, cashes out on mainnet from a handset |
 | `packages/ui` | ✅ Design system for both apps: tokens, type scale, components; contrast checked under test (4 tests) |
 | `services/relay` | ✅ Submits offline vouchers and pays fees, idempotently; reports double spends and cranks slashing; pays the fee on merchants' cash-out transfers, on mainnet; runs on one host behind a fixed tunnel until hosting |
 | `packages/rpc` | ✅ RPC failover for both apps and the relayer (10 tests); never exercised against a real outage |
-| Live price feed | ❌ Blocked on a product decision |
+| Live price feed | ⚠️ Written: the till shows paj.cash's payout rate, else CoinGecko's USDC/NGN market rate through the settlement service (credited on screen), else a fixed rate it labels as fixed. The CoinGecko path is tested with fakes; never run against the live API |
 | Onboarding — the flow's rules | ✅ Proven (29 of `@nelo/onboard`'s 60) |
 | Onboarding — the Privy calls | ⚠️ Typechecked against the SDK; needs an app ID and a device |
 | Gasless relayer | ✅ Nelo's own relayer pays offline settlement fees and a merchant's first token account, so merchants need no SOL; never run from a phone. Payers still need SOL to set up |
@@ -91,7 +94,9 @@ Also open: Privy has not enabled SMS for Nigeria on this app (a dashboard settin
   <Accordion title="Which launch currency, or which oracle" icon="money-bill-transfer">
     Pyth publishes **no NGN feed** — 39 FX pairs, and the naira is not among them. Of the markets the plan names, Manila (PHP) is covered; Lagos is not.
 
-    Either pick a covered launch currency, or source NGN from Switchboard or a commercial feed. Hermes also requires an API key for prices. Until one is settled, the till runs a configured rate and says so on screen.
+    Either pick a covered launch currency, or source NGN from Switchboard or a commercial feed. Hermes also requires an API key for prices.
+
+    Since 5 December the till has a live answer for the naira that is not Pyth: after paj.cash's payout rate it asks the settlement service for CoinGecko's USDC/NGN market rate, which needs a CoinGecko key on the server. It is a market rate, not an oracle on chain, and nothing settles against it: it prices the sale, and the till checks the USDC that arrives. Whether that is enough for launch is still this decision.
   </Accordion>
 
   <Accordion title="The reserve line, and the premium claim" icon="calculator">

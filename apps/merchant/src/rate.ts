@@ -1,17 +1,16 @@
 /**
  * Where the till gets its exchange rate.
  *
- * Two things are true today and both are stated on screen rather than hidden:
+ * In order, for the naira:
  *
- *  1. Pyth publishes no NGN feed. It covers ZAR, INR, PHP and 36 other pairs,
- *     but not the naira — so a Nigerian launch needs a different oracle, or a
- *     different launch currency. See docs/ROADMAP.md.
- *  2. hermes.pyth.network serves feed metadata publicly but returns 401 for
- *     prices. A key, or a self-hosted Hermes, is required.
- *
- * Until one of those is resolved the till runs on a configured rate, and the
- * screen says so. A POS that shows a made-up number as though it were live is
- * worse than one that admits it.
+ *  1. paj.cash's off-ramp rate, through the settlement service: what the
+ *     merchant is actually paid out at.
+ *  2. CoinGecko's market rate for USDC in NGN, through the same service (it
+ *     holds the API key). Live, and credited on screen as CoinGecko asks.
+ *  3. Pyth, for the currencies it has. Pyth publishes no NGN feed, and
+ *     hermes.pyth.network returns 401 for prices without a key.
+ *  4. A configured rate, and the screen says it is fixed. A POS that shows a
+ *     made-up number as though it were live is worse than one that admits it.
  */
 import { fetchHermesQuote, quoteToRate, type Rate } from "@nelo/pay";
 import { settleService } from "@nelo/cashout";
@@ -43,8 +42,12 @@ export interface Quoted {
   rate: Rate;
   /** True when this came from an oracle; false when it is the configured rate. */
   live: boolean;
+  /** Shown under the price. For a live rate, where it came from. */
   note?: string;
 }
+
+/** CoinGecko's terms: data shown from its API is credited beside it. */
+export const COINGECKO_NOTE = "Market rate · Data by CoinGecko API";
 
 /** The rate the till falls back to. Illustrative, and labelled as such. */
 export const CONFIGURED: Record<string, Rate> = {
@@ -73,6 +76,14 @@ export async function currentRate(currency: string): Promise<Quoted> {
       const r = await settleService({ url: settleUrl, ...(settleToken ? { token: settleToken } : {}) }).rate();
       const rate = r.currency === currency ? decimalRate(r.rate, fallback.minorPerMajor) : null;
       if (rate) return { rate, live: true, ...(r.fidelity === "sandbox" ? { note: "paj.cash sandbox rate" } : {}) };
+    } catch {
+      // Fall through to the market rate.
+    }
+    // CoinGecko's market rate: live, but not what paj.cash pays out, so it says whose it is.
+    try {
+      const r = await settleService({ url: settleUrl, ...(settleToken ? { token: settleToken } : {}) }).marketRate(currency);
+      const rate = r.currency === currency ? decimalRate(r.rate, fallback.minorPerMajor) : null;
+      if (rate) return { rate, live: true, note: COINGECKO_NOTE };
     } catch {
       // Fall through to the price feed or the configured rate, labelled as such.
     }

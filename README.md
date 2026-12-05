@@ -44,12 +44,60 @@ over-limit payment, and a mainnet cash-out into a Nigerian bank (3:30).
 
 ---
 
+## New since 1 December: pay with any token, priced in naira
+
+A customer at a Nelo till can now pay from whatever their wallet holds: SOL, JUP, BONK or any
+token with real liquidity. The merchant still receives the exact USDC the till asked for, priced
+from naira, and their till sees an ordinary paid sale. A token too thin to trust, or a route that
+would cost the customer noticeably more than the market price, is refused before anything is
+signed.
+
+**How the CoinGecko API is used**
+
+- **The naira rate.** Pyth has no NGN feed. The till asks Nelo's settlement service, which calls
+  CoinGecko `/simple/price` for `usd-coin` in `ngn`, refuses a rate more than 15 minutes old,
+  caches it for a minute and returns it with "Data by CoinGecko API", which the till shows under
+  the price. paj.cash's payout rate still comes first when it answers.
+- **Which tokens can pay.** For every token in the customer's wallet, CoinGecko's on-chain
+  `/onchain/simple/networks/solana/token_price/{addresses}` with `include_total_reserve_in_usd`
+  and `include_24hr_vol` gives the USD price, the pool reserve and the last trade. A token with
+  under $10,000 of reserve, or no trade for a day, is shown with the reason and cannot be picked.
+- **Keeping the swap honest.** Jupiter's quote is checked against CoinGecko's price: a route that
+  costs more than 3% over CoinGecko's value of the USDC delivered, or moves the pool more than
+  1.5%, is refused. The customer sees the difference before approving.
+- The key lives on the settlement service (`COINGECKO_API_KEY`); the phones never hold it.
+  Code: [`packages/anytoken/src/coingecko.ts`](packages/anytoken/src/coingecko.ts),
+  [`guard.ts`](packages/anytoken/src/guard.ts), [`services/settle/src/market.ts`](services/settle/src/market.ts).
+
+**How Solana is used**
+
+- The till's Solana Pay code asks for mainnet USDC with a fresh reference
+  (`EXPO_PUBLIC_SALES_NETWORK=mainnet`).
+- The settlement service asks Jupiter for a `swapMode=ExactOut` quote for exactly that USDC and
+  builds one v0 transaction: Jupiter's swap, delivering to the merchant's USDC account, plus an
+  idempotent create of that account carrying the till's reference, paid by the customer.
+- nelo pay checks the transaction itself (the customer is the fee payer and the only signer, the
+  reference is there) and the customer approves it in their wallet over Mobile Wallet Adapter on
+  `solana:mainnet`, as on a Seeker.
+- The till finds the payment by its reference and validates it by balance change, exactly as for
+  any wallet: right payee, right mint, enough USDC. Nothing about the till trusts the swap.
+
+**Where it stands.** Built and tested: 38 tests in `@nelo/anytoken` and 10 HTTP tests in the
+settlement service, against fakes of CoinGecko's and Jupiter's documented responses; both apps
+typecheck and bundle. Not yet run against the live APIs or on a handset; see
+[the status page](docs-site/operations/status.mdx). To turn it on, set `COINGECKO_API_KEY`,
+`JUPITER_API_KEY` and `MARKET_RPC_URL` in `~/.config/nelo/settle.env` (`pnpm setup:env` adds the
+lines), the settlement URL and token in nelo pay's `.env`, and `EXPO_PUBLIC_SALES_NETWORK=mainnet`
+in the till's.
+
 ## How it works
 
 **At the counter, online.** The merchant types an amount in naira. The till shows a Solana Pay
 code any wallet can pay, watches the chain, and validates the payment against what was asked —
 right payee, right mint, enough money, a transaction that did not fail. Anyone can name a
-reference, so finding a transaction is never treated as proof.
+reference, so finding a transaction is never treated as proof. A customer without USDC can pay
+the same code from any liquid token in nelo pay: a Jupiter swap delivers the exact USDC, checked
+against CoinGecko's prices.
 
 **At the counter, offline.** The customer has locked USDC into their own on-chain vault with
 nelo pay. With no signal on either phone, the customer scans the till's code; their phone signs
@@ -88,13 +136,15 @@ programs/nelo_vault/   Anchor program: vault, voucher redemption via the secp256
                        replay window, timelocked withdrawal, conflict freeze, Trust Stake, slash
 apps/merchant/         nelo for business: the till (Expo, Android). MWA or Privy, Solana Pay,
                        offline scan, settle queue, day-book, cash-out
-apps/payer/            nelo pay: StrongBox enrolment, vault, offline vouchers, pay a friend
+apps/payer/            nelo pay: StrongBox enrolment, vault, offline vouchers, pay a friend,
+                       pay a till with any token
 packages/              Shared, tested logic: voucher (wire format), pay, accept, till, issue,
                        queue, enrol, redeem, cashout, rpc, onboard, ledger, reserve, rebate,
-                       ui, attest (Kotlin StrongBox module)
+                       anytoken (CoinGecko + Jupiter), ui, attest (Kotlin StrongBox module)
 services/relay/        Relayer: redeems vouchers, pays fees, reports double spends, cranks slash,
                        co-signs cash-out transfers on mainnet
-services/settle/       Settlement: double-entry ledger, cash-out lifecycle, paj.cash v2
+services/settle/       Settlement: double-entry ledger, cash-out lifecycle, paj.cash v2,
+                       CoinGecko naira rate and pay-with-any-token routes
 tools/rehearse/        The offline flow end to end on devnet, with the apps' own code
 scripts/               Environment setup, local gateway, release configuration
 site/                  Landing page

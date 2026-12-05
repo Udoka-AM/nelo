@@ -10,6 +10,9 @@
  *   GET  /v1/cashouts/:id        where it stands, asked of paj.cash
  *   POST /v1/cashouts/:id/funded { signature }
  *   POST /v1/paj/webhook/:secret a prompt to ask paj.cash again
+ *   GET  /v1/market/rate         CoinGecko's naira rate      (./market.ts)
+ *   POST /v1/anytoken/offers     which tokens can pay        (./market.ts)
+ *   POST /v1/anytoken/prepare    a payment in any token      (./market.ts)
  *
  * A bearer token keeps drive-by traffic out, as on the relayer; it ships in
  * the app, so it is not a secret from anyone holding the APK. The webhook
@@ -26,6 +29,7 @@ import { byReference, markFunded, openCashout, refresh, type CashoutDeps, type C
 import { PajError } from "./paj/client.ts";
 import type { PajPartner } from "./paj/partner.ts";
 import { verifyPajWebhook } from "./paj/webhook.ts";
+import { registerMarket, type MarketDeps } from "./market.ts";
 
 export interface SettleOptions {
   partner: PajPartner;
@@ -41,6 +45,8 @@ export interface SettleOptions {
   limits: CashoutDeps["limits"];
   /** How long a rate is reused. Default 60 s. */
   rateTtlMs?: number;
+  /** CoinGecko and Jupiter, for the naira rate and paying with any token. Absent: those routes answer 503. */
+  market?: MarketDeps | null;
 }
 
 function serial(): <T>(work: () => Promise<T>) => Promise<T> {
@@ -196,6 +202,8 @@ export function buildSettle(options: SettleOptions): FastifyInstance {
     if (c) await serially(() => refresh(c.id, deps())).catch(() => null);
     return { received: true };
   });
+
+  registerMarket(app, options.market ?? null);
 
   return app;
 }

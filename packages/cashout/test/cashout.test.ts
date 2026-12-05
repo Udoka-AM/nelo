@@ -180,3 +180,29 @@ test("a failed address lookup on the phone is tried again, then explained", asyn
   }) as never;
   assert.deepEqual(await settleService({ url: "https://x.ngrok-free.dev", fetch: secondTime, retryDelaysMs: [0] }).banks(), [{ code: "058", name: "GTBank" }]);
 });
+
+test("the market calls send amounts as strings and carry the token", async () => {
+  const seen: { url: string; method: string; body: Json | null; auth: string | undefined }[] = [];
+  const f = async (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => {
+    seen.push({ url, method: init?.method ?? "GET", body: init?.body ? (JSON.parse(init.body) as Json) : null, auth: init?.headers?.authorization });
+    return { ok: true, status: 200, json: async () => ({}) };
+  };
+  const s = settleService({ url: "https://settle", token: "t", fetch: f });
+  await s.marketRate();
+  await s.anytokenOffers(["So11111111111111111111111111111111111111112"]);
+  await s.anytokenPrepare({
+    customer: OWNER,
+    merchant: RELAYER,
+    usdcMint: USDC,
+    amount: 10_000_000n,
+    inputMint: "So11111111111111111111111111111111111111112",
+    inputDecimals: 9,
+    reference: OWNER,
+  });
+  assert.deepEqual(
+    seen.map((r) => `${r.method} ${r.url}`),
+    ["GET https://settle/v1/market/rate?currency=NGN", "POST https://settle/v1/anytoken/offers", "POST https://settle/v1/anytoken/prepare"],
+  );
+  assert.equal(seen[2]!.body!.amount, "10000000");
+  assert.ok(seen.every((r) => r.auth === "Bearer t"));
+});

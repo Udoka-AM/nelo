@@ -10,7 +10,9 @@
     "proof": "node --disable-warning=ExperimentalWarning --env-file-if-exists=$HOME/.config/nelo/settle.env src/proof.ts"
   },
   "dependencies": {
+    "@nelo/anytoken": "workspace:*",
     "@nelo/onboard": "workspace:*",
+    "@nelo/redeem": "workspace:*",
     "fastify": "^5.0.0"
   },
   "main": "./src/index.ts",

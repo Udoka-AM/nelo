@@ -12,6 +12,10 @@
  * receive code, and checks the voucher the way a till does, with the till's
  * own code: see src/receive.ts.
  *
+ * Online, a till taking mainnet USDC can be paid from the customer's own
+ * wallet in any token Jupiter can swap and CoinGecko says trades deeply
+ * enough: see src/AnyToken.tsx.
+ *
  * Every rule lives in `@nelo/issue`, under test: what can be promised, the
  * sequence counter, and saving before signing. This file is screens.
  */
@@ -44,8 +48,10 @@ import { pay, readMerchantCode, resume, spendable, type IssuerState } from "@nel
 import { formatDollars } from "@nelo/pay";
 import { toQr } from "@nelo/voucher";
 import { describeRisk, type Scan } from "@nelo/till";
+import { readShopCode, type ShopCode } from "@nelo/anytoken";
+import AnyToken from "./src/AnyToken";
 import Probe from "./src/Probe";
-import { KEY_ALIAS, relayProblem, USDC_DEVNET } from "./src/config";
+import { KEY_ALIAS, relayProblem, USDC_DEVNET, USDC_MAINNET } from "./src/config";
 import { issuerStore } from "./src/storage";
 import { deposit, enrol, loadProfile, sync, type Profile } from "./src/vault";
 import { connect } from "./src/wallet";
@@ -64,7 +70,9 @@ type Screen =
   | { name: "receive-scan"; amount: bigint }
   | { name: "receive-check"; amount: bigint; result: Scan }
   | { name: "received"; amount: bigint }
-  | { name: "probe" };
+  | { name: "probe" }
+  | { name: "anytoken-scan" }
+  | { name: "anytoken"; code: ShopCode };
 
 const sign = (message: Uint8Array) => attest.sign(KEY_ALIAS, message);
 const randomBytes = (n: number) => Crypto.getRandomBytes(n);
@@ -153,6 +161,28 @@ export default function App() {
 
   if (screen.name === "probe") return <Probe onClose={() => setScreen({ name: state ? "home" : "welcome", owner: null } as Screen)} />;
 
+  // Paying a shop's till with any token: mainnet, from the customer's own
+  // wallet, so it needs no vault and works before one is set up.
+  const leaveAnyToken = () => setScreen(state ? { name: "home" } : { name: "welcome", owner: null });
+  if (screen.name === "anytoken") return <AnyToken code={screen.code} onClose={leaveAnyToken} />;
+  if (screen.name === "anytoken-scan") {
+    return (
+      <MerchantScanner
+        label="Scan the shop's payment code"
+        onCancel={leaveAnyToken}
+        onScanned={(text) => {
+          const r = readShopCode(text, USDC_MAINNET);
+          if (!r.ok) {
+            setNote(r.reason);
+            leaveAnyToken();
+            return;
+          }
+          setScreen({ name: "anytoken", code: r });
+        }}
+      />
+    );
+  }
+
   if (screen.name === "welcome") {
     const deposit0 = parseUsdc(amountText);
     return (
@@ -211,6 +241,7 @@ export default function App() {
           </>
         )}
         {note ? <Notice tone="danger">{note}</Notice> : null}
+        <TextButton label="Pay a shop with any token" onPress={() => setScreen({ name: "anytoken-scan" })} />
         <TextButton label="Device check" onPress={() => setScreen({ name: "probe" })} />
       </Screen>
     );
@@ -359,6 +390,13 @@ export default function App() {
         label="Scan the code you are paying"
         onCancel={() => setScreen({ name: "home" })}
         onScanned={(text) => {
+          // A till taking mainnet USDC cannot be paid from the vault, which is
+          // devnet; it can be paid with any token from the wallet.
+          const shop = readShopCode(text, USDC_MAINNET);
+          if (shop.ok) {
+            setScreen({ name: "anytoken", code: shop });
+            return;
+          }
           const r = readMerchantCode(text, USDC_DEVNET);
           if (!r.ok) {
             setNote(r.reason);
@@ -498,6 +536,7 @@ export default function App() {
         <Button label="Pay" onPress={() => setScreen({ name: "scan" })} />
       )}
       <Button kind="secondary" label="Receive from someone" onPress={() => setScreen({ name: "receive" })} />
+      <Button kind="secondary" label="Pay with any token" onPress={() => setScreen({ name: "anytoken-scan" })} />
       <View style={styles.row}>
         <Button
           kind="secondary"
